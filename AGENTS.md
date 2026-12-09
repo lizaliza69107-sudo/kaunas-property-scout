@@ -28,3 +28,4 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+- Data persists in browser localStorage, loaded in useEffect (SSR-safe); demo has no backend by user request.

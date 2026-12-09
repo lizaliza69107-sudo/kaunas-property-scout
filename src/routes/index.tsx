@@ -1,23 +1,196 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState, type FormEvent } from "react";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({ meta: [{ title: "Kaunas Property Tracker" }] }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+type Status = "New" | "Contacted" | "Viewing" | "Offer" | "Closed" | "Rejected";
+type Property = { id: string; address: string; district: string; price: number; size: number; source: string; date: string; status: Status };
+type Broker = { id: string; name: string; agency: string; phone: string; lastContact: string; nextFollowUp: string };
+
+const STATUSES: Status[] = ["New", "Contacted", "Viewing", "Offer", "Closed", "Rejected"];
+const DISTRICTS = ["Centras", "Žaliakalnis", "Šilainiai", "Dainava", "Eiguliai", "Aleksotas", "Vilijampolė", "Petrašiūnai"];
+
+const SAMPLE_PROPS: Property[] = [
+  { id: "s1", address: "[SAMPLE] Laisvės al. 10-5", district: "Centras", price: 120000, size: 60, source: "Manual", date: "2026-12-01", status: "New" },
+  { id: "s2", address: "[SAMPLE] Savanorių pr. 200-12", district: "Žaliakalnis", price: 95000, size: 55, source: "Portal alert", date: "2026-12-03", status: "Viewing" },
+  { id: "s3", address: "[SAMPLE] Pramonės pr. 45-8", district: "Dainava", price: 52000, size: 48, source: "Facebook", date: "2026-12-05", status: "Contacted" },
+];
+const SAMPLE_BENCH: Record<string, number> = { Centras: 2600, "Žaliakalnis": 2000, "Šilainiai": 1500, Dainava: 1450, Eiguliai: 1550, Aleksotas: 1600, "Vilijampolė": 1400, "Petrašiūnai": 1300 };
+const SAMPLE_BROKERS: Broker[] = [
+  { id: "b1", name: "[SAMPLE] Jonas Petraitis", agency: "Example Realty", phone: "+370 600 00000", lastContact: "2026-12-02", nextFollowUp: "2026-12-12" },
+];
+
+function useStored<T>(key: string, init: T) {
+  const [v, setV] = useState<T>(init);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const raw = localStorage.getItem(key);
+    if (raw) { try { setV(JSON.parse(raw) as T); } catch { /* ignore */ } }
+    setReady(true);
+  }, [key]);
+  useEffect(() => { if (ready) localStorage.setItem(key, JSON.stringify(v)); }, [key, v, ready]);
+  return [v, setV] as const;
+}
+
+const eur = (n: number) => "€" + Math.round(n).toLocaleString("en-US");
+const ppm = (p: Property) => (p.size > 0 ? p.price / p.size : 0);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+const input = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-ring";
+const btn = "rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90";
+const btnGhost = "rounded-md border border-input px-3 py-1.5 text-xs hover:bg-muted";
+const th = "px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap";
+const td = "px-3 py-2 text-sm whitespace-nowrap";
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <section className="rounded-lg border border-border bg-card p-5">
+      <h2 className="mb-4 text-lg font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+const emptyProp = { address: "", district: "Centras", price: "", size: "", source: "Manual", date: new Date().toISOString().slice(0, 10), status: "New" as Status };
+
+function Index() {
+  const [props, setProps] = useStored<Property[]>("kpt-properties", SAMPLE_PROPS);
+  const [bench, setBench] = useStored<Record<string, number>>("kpt-benchmarks", SAMPLE_BENCH);
+  const [brokers, setBrokers] = useStored<Broker[]>("kpt-brokers", SAMPLE_BROKERS);
+  const [form, setForm] = useState(emptyProp);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [onlyDeals, setOnlyDeals] = useState(false);
+  const [bForm, setBForm] = useState({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "" });
+  const [bEditId, setBEditId] = useState<string | null>(null);
+
+  const isDeal = (p: Property) => { const b = bench[p.district] ?? 0; return b > 0 && ppm(p) <= b * 0.85; };
+  const shown = onlyDeals ? props.filter(isDeal) : props;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const p: Property = { id: editId ?? uid(), address: form.address.trim(), district: form.district, price: Number(form.price), size: Number(form.size), source: form.source, date: form.date, status: form.status };
+    if (!p.address || !(p.price > 0) || !(p.size > 0)) return;
+    setProps(editId ? props.map((x) => (x.id === editId ? p : x)) : [p, ...props]);
+    setForm(emptyProp); setEditId(null);
+  };
+  const edit = (p: Property) => { setEditId(p.id); setForm({ ...p, price: String(p.price), size: String(p.size) }); };
+  const del = (id: string) => { if (confirm("Delete this property?")) setProps(props.filter((x) => x.id !== id)); };
+
+  const submitBroker = (e: FormEvent) => {
+    e.preventDefault();
+    if (!bForm.name.trim()) return;
+    const b: Broker = { id: bEditId ?? uid(), ...bForm };
+    setBrokers(bEditId ? brokers.map((x) => (x.id === bEditId ? b : x)) : [b, ...brokers]);
+    setBForm({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "" }); setBEditId(null);
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4">
+          <div className="h-3 w-3 rounded-full bg-primary" />
+          <h1 className="text-xl font-semibold">Kaunas Property Tracker</h1>
+          <span className="ml-auto text-xs text-muted-foreground">Demo · data saved in this browser</span>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {[["Properties", props.length], ["Investment flags", props.filter(isDeal).length], ["Brokers", brokers.length]].map(([l, v]) => (
+            <div key={l} className="rounded-lg border border-border p-4"><div className="text-xs text-muted-foreground">{l}</div><div className="text-2xl font-semibold">{v}</div></div>
+          ))}
+        </div>
+
+        <Section title={editId ? "Edit Property" : "Add Property"}>
+          <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="text-xs">Address<input required className={input} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></label>
+            <label className="text-xs">District<select className={input} value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })}>{DISTRICTS.map((d) => <option key={d}>{d}</option>)}</select></label>
+            <label className="text-xs">Price (€)<input required type="number" min="1" className={input} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+            <label className="text-xs">Size (m²)<input required type="number" min="1" step="0.1" className={input} value={form.size} onChange={(e) => setForm({ ...form, size: e.target.value })} /></label>
+            <label className="text-xs">Source<select className={input} value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>{["Manual", "Facebook", "Portal alert", "Broker email"].map((s) => <option key={s}>{s}</option>)}</select></label>
+            <label className="text-xs">Date<input type="date" className={input} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
+            <label className="text-xs">Status<select className={input} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Status })}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></label>
+            <div className="flex items-end gap-2">
+              <button className={btn}>{editId ? "Save changes" : "Add property"}</button>
+              {editId && <button type="button" className={btnGhost} onClick={() => { setEditId(null); setForm(emptyProp); }}>Cancel</button>}
+            </div>
+          </form>
+        </Section>
+
+        <Section title="Properties">
+          <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyDeals} onChange={(e) => setOnlyDeals(e.target.checked)} />Show only investment flags (≥15% below district benchmark)</label>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead className="border-b border-border bg-muted"><tr>{["Address", "District", "Price", "Size", "€/m²", "Source", "Date", "Status", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+              <tbody>
+                {shown.map((p) => {
+                  const deal = isDeal(p); const b = bench[p.district] ?? 0;
+                  return (
+                    <tr key={p.id} className={"border-b border-border " + (deal ? "bg-primary/5" : "")}>
+                      <td className={td}>{p.address}{deal && <span className="ml-2 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">DEAL</span>}</td>
+                      <td className={td}>{p.district}</td>
+                      <td className={td}>{eur(p.price)}</td>
+                      <td className={td}>{p.size} m²</td>
+                      <td className={td}>{eur(ppm(p))}{b > 0 && <span className="ml-1 text-xs text-muted-foreground">({Math.round((ppm(p) / b - 1) * 100)}%)</span>}</td>
+                      <td className={td}>{p.source}</td>
+                      <td className={td}>{p.date}</td>
+                      <td className={td}><select className="rounded border border-input bg-background px-1 py-0.5 text-xs" value={p.status} onChange={(e) => setProps(props.map((x) => (x.id === p.id ? { ...x, status: e.target.value as Status } : x)))}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
+                      <td className={td + " space-x-1"}><button className={btnGhost} onClick={() => edit(p)}>Edit</button><button className={btnGhost + " text-destructive"} onClick={() => del(p.id)}>Delete</button></td>
+                    </tr>
+                  );
+                })}
+                {shown.length === 0 && <tr><td colSpan={9} className="px-3 py-6 text-center text-sm text-muted-foreground">No properties.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
+        <Section title="Investment Filter — District Benchmarks (€/m²)">
+          <p className="mb-3 text-sm text-muted-foreground">Properties at or below 85% of their district benchmark are flagged as DEAL.</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {DISTRICTS.map((d) => (
+              <label key={d} className="text-xs">{d}<input type="number" min="0" className={input} value={bench[d] ?? 0} onChange={(e) => setBench({ ...bench, [d]: Number(e.target.value) })} /></label>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Broker CRM">
+          <form onSubmit={submitBroker} className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <label className="text-xs">Name<input required className={input} value={bForm.name} onChange={(e) => setBForm({ ...bForm, name: e.target.value })} /></label>
+            <label className="text-xs">Agency<input className={input} value={bForm.agency} onChange={(e) => setBForm({ ...bForm, agency: e.target.value })} /></label>
+            <label className="text-xs">Phone<input className={input} value={bForm.phone} onChange={(e) => setBForm({ ...bForm, phone: e.target.value })} /></label>
+            <label className="text-xs">Last contact<input type="date" className={input} value={bForm.lastContact} onChange={(e) => setBForm({ ...bForm, lastContact: e.target.value })} /></label>
+            <label className="text-xs">Next follow-up<input type="date" className={input} value={bForm.nextFollowUp} onChange={(e) => setBForm({ ...bForm, nextFollowUp: e.target.value })} /></label>
+            <div className="flex items-end"><button className={btn}>{bEditId ? "Save" : "Add broker"}</button></div>
+          </form>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead className="border-b border-border bg-muted"><tr>{["Broker", "Agency", "Phone", "Last contact", "Next follow-up", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+              <tbody>
+                {brokers.map((b) => (
+                  <tr key={b.id} className="border-b border-border">
+                    <td className={td}>{b.name}</td><td className={td}>{b.agency}</td><td className={td}>{b.phone}</td><td className={td}>{b.lastContact}</td><td className={td}>{b.nextFollowUp}</td>
+                    <td className={td + " space-x-1"}><button className={btnGhost} onClick={() => { setBEditId(b.id); setBForm({ name: b.name, agency: b.agency, phone: b.phone, lastContact: b.lastContact, nextFollowUp: b.nextFollowUp }); }}>Edit</button><button className={btnGhost + " text-destructive"} onClick={() => setBrokers(brokers.filter((x) => x.id !== b.id))}>Delete</button></td>
+                  </tr>
+                ))}
+                {brokers.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-sm text-muted-foreground">No brokers.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
+        <Section title="Automation (planned)">
+          <div className="flex flex-col items-stretch gap-2 text-sm lg:flex-row lg:items-center">
+            <div className="rounded-md border border-border p-3"><div className="font-medium">Inputs</div><ul className="text-muted-foreground"><li>Facebook / manual entry</li><li>Property portal alerts</li><li>Broker emails</li></ul></div>
+            {["Make.com", "Central database", "Telegram notification"].map((s) => (
+              <div key={s} className="flex items-center gap-2"><span className="text-primary">→</span><div className="rounded-md border border-primary/40 bg-primary/5 p-3 font-medium">{s}</div></div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">Not active in this demo — no scraping or notifications are performed.</p>
+        </Section>
+      </main>
     </div>
   );
 }
