@@ -8,7 +8,8 @@ export const Route = createFileRoute("/")({
 
 type Status = "New" | "Contacted" | "Viewing" | "Offer" | "Closed" | "Rejected";
 type Property = { id: string; address: string; district: string; price: number; size: number; source: string; date: string; status: Status; url?: string; renovation?: number; resale?: number; rooms?: number; floor?: string; year?: number; building?: string; heating?: string; condition?: string; note?: string; real?: boolean };
-type Broker = { id: string; name: string; agency: string; phone: string; lastContact: string; nextFollowUp: string; districts?: string; email?: string };
+type Outreach = "Not contacted" | "Contacted" | "Partner";
+type Broker = { id: string; name: string; agency: string; phone: string; lastContact: string; nextFollowUp: string; districts?: string; email?: string; url?: string; status?: Outreach; real?: boolean };
 
 const STATUSES: Status[] = ["New", "Contacted", "Viewing", "Offer", "Closed", "Rejected"];
 const DISTRICTS = ["Centras", "Žaliakalnis", "Šilainiai", "Dainava", "Eiguliai", "Aleksotas", "Vilijampolė", "Petrašiūnai"];
@@ -25,9 +26,20 @@ const migrateProps = (list: Property[]) => {
   return [...missing, ...kept];
 };
 const SAMPLE_BENCH: Record<string, number> = { Centras: 2600, "Žaliakalnis": 2000, "Šilainiai": 1500, Dainava: 1450, Eiguliai: 1550, Aleksotas: 1600, "Vilijampolė": 1400, "Petrašiūnai": 1300 };
+const OUTREACH: Outreach[] = ["Not contacted", "Contacted", "Partner"];
 const SAMPLE_BROKERS: Broker[] = [
-  { id: "b1", name: "[SAMPLE] Jonas Petraitis", agency: "Example Realty", phone: "+370 600 00000", lastContact: "2026-12-02", nextFollowUp: "2026-12-12" },
+  { id: "cap-ignas-kulys", name: "Ignas Kulys", agency: "CAPITAL", phone: "+370 612 03203", lastContact: "", nextFollowUp: "", url: "https://www.capital.lt/lt/ignas-kulys-b3000", status: "Not contacted", real: true },
+  { id: "cap-darius-daugsela", name: "Darius Daugėla", agency: "CAPITAL", phone: "+370 676 22040", lastContact: "", nextFollowUp: "", url: "https://www.capital.lt/lt/darius-daugela-b3011", status: "Not contacted", real: true },
+  { id: "cap-lukas-grigaitis", name: "Lukas Grigaitis", agency: "CAPITAL", phone: "+370 640 07767", lastContact: "", nextFollowUp: "", status: "Not contacted", real: true },
+  { id: "cap-renaldas-puodziukaitis", name: "Renaldas Puodžiukaitis", agency: "CAPITAL", phone: "+370 625 66337", lastContact: "", nextFollowUp: "", status: "Not contacted", real: true },
+  { id: "sb-anastasija-romaseva", name: "Anastasija Romaševa", agency: "Savas Būstas", phone: "+370 632 41441", lastContact: "", nextFollowUp: "", status: "Not contacted", real: true },
 ];
+// Idempotent: drops the old fictional sample broker, adds any real contact not yet present.
+const migrateBrokers = (list: Broker[]) => {
+  const kept = list.filter((b) => b.id !== "b1" && !/example realty/i.test(b.agency) && !/^\[SAMPLE\]/i.test(b.name));
+  const missing = SAMPLE_BROKERS.filter((r) => !kept.some((b) => b.name === r.name || b.id === r.id));
+  return [...missing, ...kept];
+};
 
 function useStored<T>(key: string, init: T, migrate?: (v: T) => T) {
   const [v, setV] = useState<T>(init);
@@ -66,11 +78,11 @@ const emptyProp = { address: "", district: "Centras", price: "", size: "", sourc
 function Index() {
   const [props, setProps] = useStored<Property[]>("kpt-properties", SAMPLE_PROPS, migrateProps);
   const [bench, setBench] = useStored<Record<string, number>>("kpt-benchmarks", SAMPLE_BENCH);
-  const [brokers, setBrokers] = useStored<Broker[]>("kpt-brokers", SAMPLE_BROKERS);
+  const [brokers, setBrokers] = useStored<Broker[]>("kpt-brokers", SAMPLE_BROKERS, migrateBrokers);
   const [form, setForm] = useState(emptyProp);
   const [editId, setEditId] = useState<string | null>(null);
   const [onlyDeals, setOnlyDeals] = useState(false);
-  const [bForm, setBForm] = useState({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "", districts: "", email: "" });
+  const [bForm, setBForm] = useState({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "", districts: "", email: "", url: "", status: "Not contacted" as Outreach });
   const [bEditId, setBEditId] = useState<string | null>(null);
 
   const isDeal = (p: Property) => { const b = bench[p.district] ?? 0; return b > 0 && ppm(p) <= b * 0.85; };
@@ -90,9 +102,10 @@ function Index() {
   const submitBroker = (e: FormEvent) => {
     e.preventDefault();
     if (!bForm.name.trim()) return;
-    const b: Broker = { id: bEditId ?? uid(), ...bForm };
+    const { url: bu, status: bs, ...bRest } = bForm;
+    const b: Broker = { id: bEditId ?? uid(), ...bRest, status: bs ?? "Not contacted", ...(bu.trim() ? { url: bu.trim() } : {}) };
     setBrokers(bEditId ? brokers.map((x) => (x.id === bEditId ? b : x)) : [b, ...brokers]);
-    setBForm({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "", districts: "", email: "" }); setBEditId(null);
+    setBForm({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "", districts: "", email: "", url: "", status: "Not contacted" }); setBEditId(null);
   };
 
   return (
@@ -185,32 +198,39 @@ function Index() {
             <label className="text-xs">Districts<input className={input} value={bForm.districts} onChange={(e) => setBForm({ ...bForm, districts: e.target.value })} /></label>
             <label className="text-xs">Last contact<input type="date" className={input} value={bForm.lastContact} onChange={(e) => setBForm({ ...bForm, lastContact: e.target.value })} /></label>
             <label className="text-xs">Next follow-up<input type="date" className={input} value={bForm.nextFollowUp} onChange={(e) => setBForm({ ...bForm, nextFollowUp: e.target.value })} /></label>
+            <label className="text-xs">Profile URL (optional)<input type="url" className={input} value={bForm.url} onChange={(e) => setBForm({ ...bForm, url: e.target.value })} /></label>
+            <label className="text-xs">Outreach status<select className={input} value={bForm.status} onChange={(e) => setBForm({ ...bForm, status: e.target.value as Outreach })}>{OUTREACH.map((s) => <option key={s}>{s}</option>)}</select></label>
             <div className="flex items-end"><button className={btn}>{bEditId ? "Save" : "Add broker"}</button></div>
           </form>
           <div className="w-full max-w-full overflow-x-auto">
             <table className="w-full min-w-max border-collapse">
-              <thead className="border-b border-border bg-muted"><tr>{["Broker", "Agency", "Districts", "Phone", "Email", "Last contact", "Next follow-up", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+              <thead className="border-b border-border bg-muted"><tr>{["Broker", "Agency", "Districts", "Phone", "Email", "Last contact", "Next follow-up", "Status", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
               <tbody>
                 {brokers.map((b) => (
                   <tr key={b.id} className="border-b border-border">
-                    <td className={td}>{b.name}</td><td className={td}>{b.agency}</td><td className={td}>{b.districts ?? ""}</td><td className={td}>{b.phone}</td><td className={td}>{b.email ?? ""}</td><td className={td}>{b.lastContact}</td><td className={td}>{b.nextFollowUp}</td>
-                    <td className={td + " space-x-1"}><button className={btnGhost} onClick={() => { setBEditId(b.id); setBForm({ name: b.name, agency: b.agency, phone: b.phone, lastContact: b.lastContact, nextFollowUp: b.nextFollowUp, districts: b.districts ?? "", email: b.email ?? "" }); }}>Edit</button><button className={btnGhost + " text-destructive"} onClick={() => setBrokers(brokers.filter((x) => x.id !== b.id))}>Delete</button></td>
+                    <td className={td}>{b.name}{b.real && <div className="text-xs italic text-muted-foreground">Verified public contact</div>}{b.url && <div><a href={b.url} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Profile</a></div>}</td><td className={td}>{b.agency}</td><td className={td}>{b.districts ?? ""}</td><td className={td}>{b.phone}</td><td className={td}>{b.email ?? ""}</td><td className={td}>{b.lastContact}</td><td className={td}>{b.nextFollowUp}</td><td className={td}><select className="rounded border border-input bg-background px-1 py-0.5 text-xs" value={b.status ?? "Not contacted"} onChange={(e) => setBrokers(brokers.map((x) => (x.id === b.id ? { ...x, status: e.target.value as Outreach } : x)))}>{OUTREACH.map((s) => <option key={s}>{s}</option>)}</select></td>
+                    <td className={td + " space-x-1"}><button className={btnGhost} onClick={() => { setBEditId(b.id); setBForm({ name: b.name, agency: b.agency, phone: b.phone, lastContact: b.lastContact, nextFollowUp: b.nextFollowUp, districts: b.districts ?? "", email: b.email ?? "", url: b.url ?? "", status: b.status ?? "Not contacted" }); }}>Edit</button><button className={btnGhost + " text-destructive"} onClick={() => setBrokers(brokers.filter((x) => x.id !== b.id))}>Delete</button></td>
                   </tr>
                 ))}
-                {brokers.length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-sm text-muted-foreground">No brokers.</td></tr>}
+                {brokers.length === 0 && <tr><td colSpan={9} className="px-3 py-6 text-center text-sm text-muted-foreground">No brokers.</td></tr>}
               </tbody>
             </table>
           </div>
+          <p className="mt-3 text-xs text-muted-foreground">Contacts are verified public agent details (CAPITAL, Savas Būstas), shown as "Not contacted". No email addresses, listing counts, partnerships or previous conversations are recorded.</p>
         </Section>
 
-        <Section title="Automation (planned)">
+        <Section title="Automation — Planned, not operational">
           <div className="flex flex-col items-stretch gap-2 text-sm lg:flex-row lg:items-center">
             <div className="rounded-md border border-border p-3"><div className="font-medium">Inputs</div><ul className="text-muted-foreground"><li>Facebook / manual entry</li><li>Property portal alerts</li><li>Broker emails</li></ul></div>
             {["Make.com", "Central database", "Telegram notification"].map((s) => (
-              <div key={s} className="flex items-center gap-2"><span className="text-primary">→</span><div className="rounded-md border border-primary/40 bg-primary/5 p-3 font-medium">{s}</div></div>
+              <div key={s} className="flex items-center gap-2"><span className="text-primary">→</span><div className="rounded-md border border-border p-3 font-medium">{s}<div className="text-[10px] uppercase tracking-wide text-muted-foreground">Planned</div></div></div>
             ))}
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Not active in this demo — no scraping or notifications are performed.</p>
+          <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+            <div className="rounded-md border border-primary/40 bg-primary/5 p-3"><div className="font-medium">Implemented now</div><ul className="text-muted-foreground"><li>Manual property entry, edit, delete</li><li>Automatic €/m² calculation</li><li>District benchmark "Potential Deal" flags</li><li>Broker CRM with outreach status</li></ul></div>
+            <div className="rounded-md border border-border p-3"><div className="font-medium">Not implemented</div><ul className="text-muted-foreground"><li>Automatic portal or Facebook alerts</li><li>Make.com scenarios</li><li>Telegram notifications</li><li>Broker email ingestion</li></ul></div>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">No scraping, syncing or notifications are performed by this demo — the flow above is a plan, not a running feature.</p>
         </Section>
       </main>
     </div>
