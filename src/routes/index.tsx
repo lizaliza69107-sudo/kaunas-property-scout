@@ -7,29 +7,36 @@ export const Route = createFileRoute("/")({
 });
 
 type Status = "New" | "Contacted" | "Viewing" | "Offer" | "Closed" | "Rejected";
-type Property = { id: string; address: string; district: string; price: number; size: number; source: string; date: string; status: Status; url?: string; renovation?: number; resale?: number };
+type Property = { id: string; address: string; district: string; price: number; size: number; source: string; date: string; status: Status; url?: string; renovation?: number; resale?: number; rooms?: number; floor?: string; year?: number; building?: string; heating?: string; condition?: string; note?: string; real?: boolean };
 type Broker = { id: string; name: string; agency: string; phone: string; lastContact: string; nextFollowUp: string; districts?: string; email?: string };
 
 const STATUSES: Status[] = ["New", "Contacted", "Viewing", "Offer", "Closed", "Rejected"];
 const DISTRICTS = ["Centras", "Žaliakalnis", "Šilainiai", "Dainava", "Eiguliai", "Aleksotas", "Vilijampolė", "Petrašiūnai"];
 
 const SAMPLE_PROPS: Property[] = [
-  { id: "s1", address: "[SAMPLE] Laisvės al. 10-5", district: "Centras", price: 120000, size: 60, source: "Manual", date: "2026-12-01", status: "New" },
-  { id: "s2", address: "[SAMPLE] Savanorių pr. 200-12", district: "Žaliakalnis", price: 95000, size: 55, source: "Portal alert", date: "2026-12-03", status: "Viewing" },
-  { id: "s3", address: "[SAMPLE] Pramonės pr. 45-8", district: "Dainava", price: 52000, size: 48, source: "Facebook", date: "2026-12-05", status: "Contacted" },
+  { id: "aruodas-1-3728134", real: true, address: "V. Krėvės pr., Kaunas", district: "Dainava", price: 75000, size: 35.25, rooms: 1, floor: "1/5", year: 1970, building: "Brick", heating: "Central", condition: "Furnished / fitted", source: "Aruodas", url: "https://m.aruodas.lt/1-3728134", date: "2026-12-09", status: "New" },
+  { id: "aruodas-1-3720464", real: true, address: "M. Gimbutienės g. 12A, Kaunas", district: "Petrašiūnai", price: 32500, size: 17.78, rooms: 1, floor: "1/5", year: 1977, building: "Brick", heating: "Central", condition: "Unfurnished / unfinished", source: "Aruodas", url: "https://www.aruodas.lt/1-3720464", date: "2026-12-09", status: "New" },
+  { id: "aruodas-1-3681236", real: true, address: "Baltų pr., Kaunas", district: "Šilainiai", price: 84000, size: 36.79, rooms: 1, floor: "5/5", year: 1989, condition: "Furnished / fitted", note: "Listing displays a 2.3% price reduction.", source: "Aruodas", url: "https://m.aruodas.lt/1-3681236", date: "2026-12-09", status: "New" },
 ];
+// Idempotent: drops old fictional samples, adds any real listing not yet present.
+const migrateProps = (list: Property[]) => {
+  const kept = list.filter((p) => !["s1", "s2", "s3"].includes(p.id));
+  const missing = SAMPLE_PROPS.filter((r) => !kept.some((p) => p.id === r.id || p.url === r.url));
+  return [...missing, ...kept];
+};
 const SAMPLE_BENCH: Record<string, number> = { Centras: 2600, "Žaliakalnis": 2000, "Šilainiai": 1500, Dainava: 1450, Eiguliai: 1550, Aleksotas: 1600, "Vilijampolė": 1400, "Petrašiūnai": 1300 };
 const SAMPLE_BROKERS: Broker[] = [
   { id: "b1", name: "[SAMPLE] Jonas Petraitis", agency: "Example Realty", phone: "+370 600 00000", lastContact: "2026-12-02", nextFollowUp: "2026-12-12" },
 ];
 
-function useStored<T>(key: string, init: T) {
+function useStored<T>(key: string, init: T, migrate?: (v: T) => T) {
   const [v, setV] = useState<T>(init);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const raw = localStorage.getItem(key);
-    if (raw) { try { setV(JSON.parse(raw) as T); } catch { /* ignore */ } }
+    if (raw) { try { const parsed = JSON.parse(raw) as T; setV(migrate ? migrate(parsed) : parsed); } catch { /* ignore */ } }
     setReady(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   useEffect(() => { if (ready) localStorage.setItem(key, JSON.stringify(v)); }, [key, v, ready]);
   return [v, setV] as const;
@@ -57,7 +64,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const emptyProp = { address: "", district: "Centras", price: "", size: "", source: "Manual", date: new Date().toISOString().slice(0, 10), status: "New" as Status, url: "", renovation: "", resale: "" };
 
 function Index() {
-  const [props, setProps] = useStored<Property[]>("kpt-properties", SAMPLE_PROPS);
+  const [props, setProps] = useStored<Property[]>("kpt-properties", SAMPLE_PROPS, migrateProps);
   const [bench, setBench] = useStored<Record<string, number>>("kpt-benchmarks", SAMPLE_BENCH);
   const [brokers, setBrokers] = useStored<Broker[]>("kpt-brokers", SAMPLE_BROKERS);
   const [form, setForm] = useState(emptyProp);
@@ -71,7 +78,8 @@ function Index() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const p: Property = { id: editId ?? uid(), address: form.address.trim(), district: form.district, price: Number(form.price), size: Number(form.size), source: form.source, date: form.date, status: form.status, ...(form.url.trim() ? { url: form.url.trim() } : {}), ...(Number(form.renovation) > 0 ? { renovation: Number(form.renovation) } : {}), ...(Number(form.resale) > 0 ? { resale: Number(form.resale) } : {}) };
+    const { url: _u, renovation: _r, resale: _s, ...prev } = props.find((x) => x.id === editId) ?? ({} as Partial<Property>);
+    const p: Property = { ...prev, id: editId ?? uid(), address: form.address.trim(), district: form.district, price: Number(form.price), size: Number(form.size), source: form.source, date: form.date, status: form.status, ...(form.url.trim() ? { url: form.url.trim() } : {}), ...(Number(form.renovation) > 0 ? { renovation: Number(form.renovation) } : {}), ...(Number(form.resale) > 0 ? { resale: Number(form.resale) } : {}) };
     if (!p.address || !(p.price > 0) || !(p.size > 0)) return;
     setProps(editId ? props.map((x) => (x.id === editId ? p : x)) : [p, ...props]);
     setForm(emptyProp); setEditId(null);
@@ -133,7 +141,10 @@ function Index() {
                   const deal = isDeal(p); const b = bench[p.district] ?? 0;
                   return (
                     <tr key={p.id} className={"border-b border-border " + (deal ? "bg-primary/5" : "")}>
-                      <td className={td}>{p.address}{deal && <span className="ml-2 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">Potential Deal</span>}</td>
+                      <td className={td}>{p.address}{deal && <span className="ml-2 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">Potential Deal</span>}
+                        {(p.rooms || p.floor || p.year || p.building || p.heating || p.condition) && <div className="text-xs text-muted-foreground">{[p.rooms && `${p.rooms} room`, p.floor && `floor ${p.floor}`, p.year && `built ${p.year}`, p.building, p.heating && `${p.heating} heating`, p.condition].filter(Boolean).join(" · ")}</div>}
+                        {p.note && <div className="text-xs text-muted-foreground">{p.note}</div>}
+                        {p.real && <div className="text-xs italic text-muted-foreground">Real listing — availability not independently verified</div>}</td>
                       <td className={td}>{p.district}</td>
                       <td className={td}>{eur(p.price)}</td>
                       <td className={td}>{p.size} m²</td>
