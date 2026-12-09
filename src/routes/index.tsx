@@ -7,8 +7,8 @@ export const Route = createFileRoute("/")({
 });
 
 type Status = "New" | "Contacted" | "Viewing" | "Offer" | "Closed" | "Rejected";
-type Property = { id: string; address: string; district: string; price: number; size: number; source: string; date: string; status: Status };
-type Broker = { id: string; name: string; agency: string; phone: string; lastContact: string; nextFollowUp: string };
+type Property = { id: string; address: string; district: string; price: number; size: number; source: string; date: string; status: Status; url?: string; renovation?: number; resale?: number };
+type Broker = { id: string; name: string; agency: string; phone: string; lastContact: string; nextFollowUp: string; districts?: string; email?: string };
 
 const STATUSES: Status[] = ["New", "Contacted", "Viewing", "Offer", "Closed", "Rejected"];
 const DISTRICTS = ["Centras", "Žaliakalnis", "Šilainiai", "Dainava", "Eiguliai", "Aleksotas", "Vilijampolė", "Petrašiūnai"];
@@ -47,14 +47,14 @@ const td = "px-3 py-2 text-sm whitespace-nowrap";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-border bg-card p-5">
+    <section className="min-w-0 max-w-full rounded-lg border border-border bg-card p-5">
       <h2 className="mb-4 text-lg font-semibold">{title}</h2>
       {children}
     </section>
   );
 }
 
-const emptyProp = { address: "", district: "Centras", price: "", size: "", source: "Manual", date: new Date().toISOString().slice(0, 10), status: "New" as Status };
+const emptyProp = { address: "", district: "Centras", price: "", size: "", source: "Manual", date: new Date().toISOString().slice(0, 10), status: "New" as Status, url: "", renovation: "", resale: "" };
 
 function Index() {
   const [props, setProps] = useStored<Property[]>("kpt-properties", SAMPLE_PROPS);
@@ -63,7 +63,7 @@ function Index() {
   const [form, setForm] = useState(emptyProp);
   const [editId, setEditId] = useState<string | null>(null);
   const [onlyDeals, setOnlyDeals] = useState(false);
-  const [bForm, setBForm] = useState({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "" });
+  const [bForm, setBForm] = useState({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "", districts: "", email: "" });
   const [bEditId, setBEditId] = useState<string | null>(null);
 
   const isDeal = (p: Property) => { const b = bench[p.district] ?? 0; return b > 0 && ppm(p) <= b * 0.85; };
@@ -71,12 +71,12 @@ function Index() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const p: Property = { id: editId ?? uid(), address: form.address.trim(), district: form.district, price: Number(form.price), size: Number(form.size), source: form.source, date: form.date, status: form.status };
+    const p: Property = { id: editId ?? uid(), address: form.address.trim(), district: form.district, price: Number(form.price), size: Number(form.size), source: form.source, date: form.date, status: form.status, ...(form.url.trim() ? { url: form.url.trim() } : {}), ...(Number(form.renovation) > 0 ? { renovation: Number(form.renovation) } : {}), ...(Number(form.resale) > 0 ? { resale: Number(form.resale) } : {}) };
     if (!p.address || !(p.price > 0) || !(p.size > 0)) return;
     setProps(editId ? props.map((x) => (x.id === editId ? p : x)) : [p, ...props]);
     setForm(emptyProp); setEditId(null);
   };
-  const edit = (p: Property) => { setEditId(p.id); setForm({ ...p, price: String(p.price), size: String(p.size) }); };
+  const edit = (p: Property) => { setEditId(p.id); setForm({ address: p.address, district: p.district, source: p.source, date: p.date, status: p.status, price: String(p.price), size: String(p.size), url: p.url ?? "", renovation: p.renovation ? String(p.renovation) : "", resale: p.resale ? String(p.resale) : "" }); };
   const del = (id: string) => { if (confirm("Delete this property?")) setProps(props.filter((x) => x.id !== id)); };
 
   const submitBroker = (e: FormEvent) => {
@@ -84,7 +84,7 @@ function Index() {
     if (!bForm.name.trim()) return;
     const b: Broker = { id: bEditId ?? uid(), ...bForm };
     setBrokers(bEditId ? brokers.map((x) => (x.id === bEditId ? b : x)) : [b, ...brokers]);
-    setBForm({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "" }); setBEditId(null);
+    setBForm({ name: "", agency: "", phone: "", lastContact: "", nextFollowUp: "", districts: "", email: "" }); setBEditId(null);
   };
 
   return (
@@ -112,6 +112,9 @@ function Index() {
             <label className="text-xs">Source<select className={input} value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })}>{["Manual", "Facebook", "Portal alert", "Broker email"].map((s) => <option key={s}>{s}</option>)}</select></label>
             <label className="text-xs">Date<input type="date" className={input} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
             <label className="text-xs">Status<select className={input} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Status })}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></label>
+            <label className="text-xs">Listing URL (optional)<input type="url" className={input} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} /></label>
+            <label className="text-xs">Renovation Cost € (optional)<input type="number" min="0" className={input} value={form.renovation} onChange={(e) => setForm({ ...form, renovation: e.target.value })} /></label>
+            <label className="text-xs">Estimated Resale Price € (optional)<input type="number" min="0" className={input} value={form.resale} onChange={(e) => setForm({ ...form, resale: e.target.value })} /></label>
             <div className="flex items-end gap-2">
               <button className={btn}>{editId ? "Save changes" : "Add property"}</button>
               {editId && <button type="button" className={btnGhost} onClick={() => { setEditId(null); setForm(emptyProp); }}>Cancel</button>}
@@ -121,27 +124,33 @@ function Index() {
 
         <Section title="Properties">
           <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyDeals} onChange={(e) => setOnlyDeals(e.target.checked)} />Show only investment flags (≥15% below district benchmark)</label>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead className="border-b border-border bg-muted"><tr>{["Address", "District", "Price", "Size", "€/m²", "Source", "Date", "Status", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <p className="mb-3 text-xs text-muted-foreground">"Potential Deal" is based on user-defined benchmarks, not verified market valuations. Est. profit = resale − price − renovation; ROI = profit ÷ (price + renovation). Simplified estimates excluding taxes, fees, financing and holding costs.</p>
+          <div className="w-full max-w-full overflow-x-auto">
+            <table className="w-full min-w-max border-collapse">
+              <thead className="border-b border-border bg-muted"><tr>{["Address", "District", "Price", "Size", "€/m²", "Renovation", "Est. Resale", "Est. Profit*", "Est. ROI*", "Source", "Date", "Status", "Listing", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
               <tbody>
                 {shown.map((p) => {
                   const deal = isDeal(p); const b = bench[p.district] ?? 0;
                   return (
                     <tr key={p.id} className={"border-b border-border " + (deal ? "bg-primary/5" : "")}>
-                      <td className={td}>{p.address}{deal && <span className="ml-2 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">DEAL</span>}</td>
+                      <td className={td}>{p.address}{deal && <span className="ml-2 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">Potential Deal</span>}</td>
                       <td className={td}>{p.district}</td>
                       <td className={td}>{eur(p.price)}</td>
                       <td className={td}>{p.size} m²</td>
                       <td className={td}>{eur(ppm(p))}{b > 0 && <span className="ml-1 text-xs text-muted-foreground">({Math.round((ppm(p) / b - 1) * 100)}%)</span>}</td>
+                      <td className={td}>{p.renovation ? eur(p.renovation) : "—"}</td>
+                      <td className={td}>{p.resale ? eur(p.resale) : "—"}</td>
+                      <td className={td}>{p.resale ? eur(p.resale - p.price - (p.renovation ?? 0)) : "—"}</td>
+                      <td className={td}>{p.resale ? ((p.resale - p.price - (p.renovation ?? 0)) / (p.price + (p.renovation ?? 0)) * 100).toFixed(1) + "%" : "—"}</td>
                       <td className={td}>{p.source}</td>
                       <td className={td}>{p.date}</td>
                       <td className={td}><select className="rounded border border-input bg-background px-1 py-0.5 text-xs" value={p.status} onChange={(e) => setProps(props.map((x) => (x.id === p.id ? { ...x, status: e.target.value as Status } : x)))}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
+                      <td className={td}>{p.url ? <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-primary underline">View Listing</a> : "—"}</td>
                       <td className={td + " space-x-1"}><button className={btnGhost} onClick={() => edit(p)}>Edit</button><button className={btnGhost + " text-destructive"} onClick={() => del(p.id)}>Delete</button></td>
                     </tr>
                   );
                 })}
-                {shown.length === 0 && <tr><td colSpan={9} className="px-3 py-6 text-center text-sm text-muted-foreground">No properties.</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={14} className="px-3 py-6 text-center text-sm text-muted-foreground">No properties.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -157,25 +166,27 @@ function Index() {
         </Section>
 
         <Section title="Broker CRM">
-          <form onSubmit={submitBroker} className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <form onSubmit={submitBroker} className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             <label className="text-xs">Name<input required className={input} value={bForm.name} onChange={(e) => setBForm({ ...bForm, name: e.target.value })} /></label>
             <label className="text-xs">Agency<input className={input} value={bForm.agency} onChange={(e) => setBForm({ ...bForm, agency: e.target.value })} /></label>
             <label className="text-xs">Phone<input className={input} value={bForm.phone} onChange={(e) => setBForm({ ...bForm, phone: e.target.value })} /></label>
+            <label className="text-xs">Email<input type="email" className={input} value={bForm.email} onChange={(e) => setBForm({ ...bForm, email: e.target.value })} /></label>
+            <label className="text-xs">Districts<input className={input} value={bForm.districts} onChange={(e) => setBForm({ ...bForm, districts: e.target.value })} /></label>
             <label className="text-xs">Last contact<input type="date" className={input} value={bForm.lastContact} onChange={(e) => setBForm({ ...bForm, lastContact: e.target.value })} /></label>
             <label className="text-xs">Next follow-up<input type="date" className={input} value={bForm.nextFollowUp} onChange={(e) => setBForm({ ...bForm, nextFollowUp: e.target.value })} /></label>
             <div className="flex items-end"><button className={btn}>{bEditId ? "Save" : "Add broker"}</button></div>
           </form>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead className="border-b border-border bg-muted"><tr>{["Broker", "Agency", "Phone", "Last contact", "Next follow-up", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <div className="w-full max-w-full overflow-x-auto">
+            <table className="w-full min-w-max border-collapse">
+              <thead className="border-b border-border bg-muted"><tr>{["Broker", "Agency", "Districts", "Phone", "Email", "Last contact", "Next follow-up", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
               <tbody>
                 {brokers.map((b) => (
                   <tr key={b.id} className="border-b border-border">
-                    <td className={td}>{b.name}</td><td className={td}>{b.agency}</td><td className={td}>{b.phone}</td><td className={td}>{b.lastContact}</td><td className={td}>{b.nextFollowUp}</td>
-                    <td className={td + " space-x-1"}><button className={btnGhost} onClick={() => { setBEditId(b.id); setBForm({ name: b.name, agency: b.agency, phone: b.phone, lastContact: b.lastContact, nextFollowUp: b.nextFollowUp }); }}>Edit</button><button className={btnGhost + " text-destructive"} onClick={() => setBrokers(brokers.filter((x) => x.id !== b.id))}>Delete</button></td>
+                    <td className={td}>{b.name}</td><td className={td}>{b.agency}</td><td className={td}>{b.districts ?? ""}</td><td className={td}>{b.phone}</td><td className={td}>{b.email ?? ""}</td><td className={td}>{b.lastContact}</td><td className={td}>{b.nextFollowUp}</td>
+                    <td className={td + " space-x-1"}><button className={btnGhost} onClick={() => { setBEditId(b.id); setBForm({ name: b.name, agency: b.agency, phone: b.phone, lastContact: b.lastContact, nextFollowUp: b.nextFollowUp, districts: b.districts ?? "", email: b.email ?? "" }); }}>Edit</button><button className={btnGhost + " text-destructive"} onClick={() => setBrokers(brokers.filter((x) => x.id !== b.id))}>Delete</button></td>
                   </tr>
                 ))}
-                {brokers.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-sm text-muted-foreground">No brokers.</td></tr>}
+                {brokers.length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-sm text-muted-foreground">No brokers.</td></tr>}
               </tbody>
             </table>
           </div>
