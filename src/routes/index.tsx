@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
+import { BrokerNetwork } from "@/components/BrokerNetwork";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [{ title: "Kaunas Property Tracker" }] }),
@@ -76,6 +77,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const emptyProp = { address: "", district: "Centras", price: "", size: "", source: "Manual", date: new Date().toISOString().slice(0, 10), status: "New" as Status, url: "", renovation: "", resale: "" };
 
 function Index() {
+  const [view, setView] = useState<"Dashboard" | "Broker Network">("Dashboard");
   const [props, setProps] = useStored<Property[]>("kpt-properties", SAMPLE_PROPS, migrateProps);
   const [bench, setBench] = useStored<Record<string, number>>("kpt-benchmarks", SAMPLE_BENCH);
   const [brokers, setBrokers] = useStored<Broker[]>("kpt-brokers", SAMPLE_BROKERS, migrateBrokers);
@@ -114,9 +116,15 @@ function Index() {
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4">
           <div className="h-3 w-3 rounded-full bg-primary" />
           <h1 className="text-xl font-semibold">Kaunas Property Tracker</h1>
-          <span className="ml-auto text-xs text-muted-foreground">Demo · data saved in this browser</span>
+          <nav className="ml-4 flex gap-1 text-sm">
+            {(["Dashboard", "Broker Network"] as const).map((v) => (
+              <button key={v} type="button" onClick={() => setView(v)} className={"rounded-md px-3 py-1.5 " + (view === v ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted")}>{v}</button>
+            ))}
+          </nav>
+          <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">Demo · data saved in this browser</span>
         </div>
       </header>
+      {view === "Broker Network" ? <main className="mx-auto max-w-7xl px-4 py-6"><BrokerNetwork /></main> : (
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {[["Properties", props.length], ["Investment flags", props.filter(isDeal).length], ["Brokers", brokers.length]].map(([l, v]) => (
@@ -233,6 +241,7 @@ function Index() {
           <p className="mt-3 text-xs text-muted-foreground">No scraping, syncing or notifications are performed by this demo — the flow above is a plan, not a running feature.</p>
         </Section>
       </main>
+      )}
     </div>
   );
 }
