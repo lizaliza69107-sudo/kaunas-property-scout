@@ -82,10 +82,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Kaunas Property Tracker" },
-      { name: "description", content: "Property and broker tracker for Kaunas real estate investment." },
+      {
+        name: "description",
+        content: "Property and broker tracker for Kaunas real estate investment.",
+      },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "Kaunas Property Tracker" },
-      { property: "og:description", content: "Property and broker tracker for Kaunas real estate investment." },
+      {
+        property: "og:description",
+        content: "Property and broker tracker for Kaunas real estate investment.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },

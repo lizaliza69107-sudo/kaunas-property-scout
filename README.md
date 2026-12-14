@@ -1,50 +1,114 @@
 # Kaunas Property Scout
 
-Build a simple, professional MVP called "Kaunas Property Tracker" for a real estate investment company.
+**Live demo:** https://kaunas-property-scout.lovable.app
 
-IMPORTANT: Minimize credit usage. Build everything in ONE pass. Do not ask unnecessary questions, generate alternative designs, add animations, or create features beyond those listed.
+> The live demo is updated separately; until the next release it may still show an earlier version.
 
-Create a clean, responsive dashboard in English with:
+A clean, responsive real-estate investment dashboard built with React, TypeScript, and TanStack Start. It demonstrates property tracking, investment calculations, broker relationship management, and acquisition comparison using **fictional demonstration data only**.
 
-Properties: A table showing address, district, price, size, €/m² (automatically calculated), source, date, and status.
+## Screenshots
 
-Add Property: A working form to add, edit, and delete properties.
+### Property dashboard
 
-Investment Filter: Flag properties priced 15% below an editable district €/m² benchmark.
+![Property dashboard with fictional properties, investment calculations, and district benchmarks](docs/screenshots/dashboard.png)
 
-Broker CRM: A simple table with broker name, agency, phone, last contact, and next follow-up.
+### Broker network
 
-Automation: A small section explaining the planned flow: Facebook/manual entry, property portal alerts, broker emails → Make.com → central database → Telegram notification.
+![Searchable and sortable broker network with fictional contacts](docs/screenshots/broker-network.png)
 
-Use localStorage for persistence in this demo. No Supabase, authentication, paid APIs, external integrations, or backend setup.
+### Acquisition comparison
 
-Include 3 clearly labelled fictional sample properties for testing.
+![Acquisition analysis comparing fictional properties and opening offers](docs/screenshots/acquisition-analysis.png)
 
-Design: Minimalist, white background, dark text, subtle green accents, professional tables.
+## Features
 
-Make all forms, calculations, and filters functional. Do not implement actual scraping or send notifications.
+- **Property management:** add, edit, delete, and update property status.
+- **Automatic calculations:** price per square metre, estimated gross profit, and simplified gross ROI.
+- **Investment filter:** editable district benchmarks flag properties priced at least 15% below the selected benchmark.
+- **Listing management:** optional listing URLs, renovation costs, resale estimates, and property details.
+- **Broker CRM:** contact details, districts, outreach status, last contact, and next follow-up.
+- **Broker network:** searchable and sortable contacts with priority, verification, notes, and follow-up fields.
+- **Acquisition analysis:** compare asking prices, price per square metre, opening offers, and offer discounts.
+- **Outreach templates:** copy Lithuanian or English example messages.
+- **30-day workflow:** demonstration KPIs and a structured acquisition plan.
+- **Responsive tables:** horizontal scrolling keeps wide data accessible on smaller screens.
+- **Browser persistence:** changes are saved locally in the current browser with `localStorage`.
 
-Do not generate explanations, documentation, tests, or extra pages. Prioritize a complete working MVP in a single generation.
+## Technologies
 
-This project was built with [Lovable](https://lovable.dev).
+- React 19
+- TypeScript
+- TanStack Start and TanStack Router
+- Vite 8
+- Tailwind CSS 4
+- Radix UI primitives
+- Lucide icons
+- Vitest and Testing Library
+- Bun
 
-**Live app**: https://kaunas-property-scout.lovable.app
+## Run locally
 
-## Build with Lovable
+### Prerequisites
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/ceb8d45d-b12f-425c-82d3-247ba7a32a80).
+- A current Node.js LTS release
+- [Bun](https://bun.sh/)
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+### Setup
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+git clone https://github.com/YOUR_USERNAME/kaunas-property-scout.git
+cd kaunas-property-scout
+bun install
+bun run dev
 ```
+
+Open the local URL printed by Vite.
+
+### Available commands
+
+```sh
+bun run dev       # Start the development server
+bun run build     # Create a production build
+bun run test      # Run automated tests
+bun run lint      # Run ESLint
+```
+
+## Demonstration data and privacy
+
+Every preloaded property, broker, agency, phone number, profile link, listing URL, opening offer, benchmark, and negotiation note is fictional. `example.com` is used for all seeded external links. Demo records are labelled in the interface.
+
+Demo records use versioned browser-storage keys, so data saved by earlier versions of the app is not loaded.
+
+No backend, authentication, database, paid API, scraping, email ingestion, or notification service is included. Data remains in the current browser and is not shared between users or devices.
+
+## Investment estimates
+
+Estimated gross profit is calculated as:
+
+```text
+resale price − purchase price − renovation cost
+```
+
+Simplified gross ROI is calculated as:
+
+```text
+gross profit ÷ (purchase price + renovation cost) × 100
+```
+
+These estimates exclude taxes, fees, financing, and holding costs. “Potential Deal” flags are based on editable user-defined benchmarks, not verified market valuations. Nothing in the demo constitutes investment advice.
+
+## Automation status
+
+The Make.com, central database, portal alert, broker email, and Telegram flow is **planned, not operational**. The application does not scrape websites, synchronize external data, send emails, or send notifications.
+
+## Environment variables and secrets
+
+No environment variables or credentials are required. `.env`, `.env.*`, and Cloudflare variable files are excluded by `.gitignore`; `.env.example` is the safe, documented exception. Never commit real credentials.
+
+## AI-assisted development disclosure
+
+This project was developed with AI assistance using [Lovable](https://lovable.dev/). AI assisted with interface implementation, feature iteration, sanitization, and documentation. The project was checked with TypeScript, automated tests, a production build, dependency audits, and browser-based workflow tests.
+
+## Repository history
+
+Earlier commits predate the demo-data sanitization. The history is being reviewed before this repository is made public.
